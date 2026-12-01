@@ -5050,15 +5050,21 @@ window.PHRASE_TOPICS = [
         // 비 판단: 관측소 강수량계는 0.5mm 단위라 약한 비는 15분 동안 0으로 남을 때가 많아요.
         // 그래서 ① 강수감지 ② 15분 ③ 최근 1시간 강수량 ④ 근처 관측소 ⑤ 예보 모델(지금 0.1mm 이상 + 비 날씨 코드)
         // 중 하나라도 '오는 중'이면 비로 봐요. 다 0이고 예보도 맑을 때만 표시하지 않아요.
-        var near = (k.nearby || []).some(function (x) { return (x.rn15 || 0) > 0 || x.re > 0; });
-        var gauge = k.re > 0 || (k.rn15 || 0) > 0 || (k.rn60 || 0) > 0 || near;
+        // 단, 강수감지기는 겨울 아침 이슬·서리·안개에도 '감지'로 바뀌어서, 감지기만 켜지고 비 낌새(예보·강수량)가 전혀 없으면 무시해요.
+        // 근처 관측소도 감지기 말고 실제로 쌓인 15분 강수량만 봐요 (한 곳뿐이면 예보 낌새가 있을 때만)
+        var weak = pop >= 30 || mm > 0 || !!rainCode;
+        var nearN = (k.nearby || []).filter(function (x) { return (x.rn15 || 0) > 0; }).length;
+        var near = nearN >= 2 || (nearN >= 1 && weak);
+        var det = k.re > 0, amt = (k.rn15 || 0) > 0, recent = (k.rn60 || 0) > 0;
+        var gauge = amt || (recent && (det || weak)) || (det && (weak || recent || nearN >= 1)) || near;
+        var detOnly = det && !gauge;
         var model = mm >= 0.1 && !!rainCode;
         var on = gauge || model;
         // 세기: 1시간 강수량(또는 15분×4)과 예보 강수량 중 큰 값
         var mmh = Math.max((k.rn60 || 0), (k.rn15 || 0) * 4, mm);
         scene.setWeather(on ? kindNow : null, on ? (mmh >= 4 ? 3 : mmh >= 1 ? 2 : 1) : 0);
         var el = $('wx-why');
-        if (el) el.textContent = '실시간 비 판단 · 기상청 ' + (k.name || k.stn) + ' 관측소(' + k.km + 'km) · 강수감지 ' + (k.re == null ? '감지기 없음' : (k.re > 0 ? '있음' : '없음') + (k.reName && k.reName !== k.name ? '(' + k.reName + ' ' + k.reKm + 'km)' : '')) +
+        if (el) el.textContent = '실시간 비 판단 · 기상청 ' + (k.name || k.stn) + ' 관측소(' + k.km + 'km) · 강수감지 ' + (k.re == null ? '감지기 없음' : (k.re > 0 ? (detOnly ? '있음(이슬·서리로 보고 무시)' : '있음') : '없음') + (k.reName && k.reName !== k.name ? '(' + k.reName + ' ' + k.reKm + 'km)' : '')) +
           ' · 15분 ' + (k.rn15 == null ? '-' : k.rn15.toFixed(1) + 'mm') + ' · 1시간 ' + (k.rn60 == null ? '-' : k.rn60.toFixed(1) + 'mm') + (near ? ' · 근처 관측소 비' : '') +
           ' · 예보 ' + mm.toFixed(1) + 'mm ' + wmo(c.weather_code)[0] + ' · ' + String(k.time || '').slice(-4).replace(/(\d\d)(\d\d)/, '$1:$2') + ' 관측 → ' + (on ? (kindNow === 'snow' ? '눈 표시' : '비 표시') : '표시 안 함');
       }).catch(function () { return byRadar(); });
