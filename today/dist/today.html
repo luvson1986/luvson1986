@@ -5023,12 +5023,16 @@ window.PHRASE_TOPICS = [
     var why = function (r, on) {
       var el = $('wx-why'); if (!el) return;
       el.textContent = '실시간 비 판단 · 예보 ' + mm.toFixed(1) + 'mm · 강수확률 ' + pop + '% · ' + wmo(c.weather_code)[0] +
-        ' · 레이더 ' + (bad ? (bad === 'old' ? '오래된 관측(무시)' : '이상 이미지(무시)') : r == null ? '못 읽음' : r.hit + '/49칸') + ' → ' + (on ? (kindNow === 'snow' ? '눈 표시' : '비 표시') : '표시 안 함');
+        ' · 레이더 ' + (bad ? (bad === 'old' ? '오래된 관측(무시)' : '이상 이미지(무시)') : r == null ? '못 읽음' : r.hit + '/49칸' + (r.ignored ? '(맑음 예보라 무시)' : '')) + ' → ' + (on ? (kindNow === 'snow' ? '눈 표시' : '비 표시') : '표시 안 함');
     };
     var byRadar = function () {
       return radarPrecip(w.lat, w.lon).then(function (r) {
         if (r && r.bad) { bad = r.bad; r = null; }
-        var on = sure || (hint && r != null && r.hit >= 10) || (r != null && r.hit >= 25) || (r == null && mm >= 0.1);
+        // 예보가 맑음·대체로 맑음이고 강수확률도 낮으면 레이더만으로는 비를 띄우지 않아요
+        // (레이더 이미지에 땅 반사·오류 무늬가 찍혀 맑은 날 49칸이 다 찬 적이 있어서)
+        var clear = c.weather_code <= 1 && pop < 20 && mm === 0;
+        if (r && !hint && clear && r.hit > 0) r.ignored = true;
+        var on = sure || (hint && r != null && r.hit >= 10) || (r != null && !r.ignored && r.hit >= 25) || (r == null && mm >= 0.1);
         // 레이더 세기는 넓게 찍혔을 때만 반영 (가장자리 몇 칸이면 그칠 무렵이라 약하게)
         scene.setWeather(on ? kindNow : null, on ? Math.max(lvNow, r && r.hit >= 25 ? r.lv : 1) : 0);
         why(r, on);
@@ -5067,10 +5071,10 @@ window.PHRASE_TOPICS = [
         if (el) el.textContent = '실시간 비 판단 · 기상청 ' + (k.name || k.stn) + ' 관측소(' + k.km + 'km) · 강수감지 ' + (k.re == null ? '감지기 없음' : (k.re > 0 ? (detOnly ? '있음(이슬·서리로 보고 무시)' : '있음') : '없음') + (k.reName && k.reName !== k.name ? '(' + k.reName + ' ' + k.reKm + 'km)' : '')) +
           ' · 15분 ' + (k.rn15 == null ? '-' : k.rn15.toFixed(1) + 'mm') + ' · 1시간 ' + (k.rn60 == null ? '-' : k.rn60.toFixed(1) + 'mm') + (near ? ' · 근처 관측소 비' : '') +
           ' · 예보 ' + mm.toFixed(1) + 'mm ' + wmo(c.weather_code)[0] + ' · ' + String(k.time || '').slice(-4).replace(/(\d\d)(\d\d)/, '$1:$2') + ' 관측 → ' + (on ? (kindNow === 'snow' ? '눈 표시' : '비 표시') : '표시 안 함');
-      }).catch(function () { return byRadar(); });
+      }).catch(function (e) { return byRadar().then(function () { var el = $('wx-why'); if (el) el.textContent += ' · 기상청 서버 연결 실패'; }); });
     };
     if (w.sample || w.lat == null) { scene.setWeather(null, 0); why(null, false); }
-    else radarWait = srv && inKR ? byKma() : byRadar();
+    else radarWait = srv && inKR ? byKma() : byRadar().then(function () { var el = $('wx-why'); if (el && inKR) el.textContent += ' · 기상청: 알림 서버 주소 없음'; });
     $('wx-icon').textContent = info[1];
     $('wx-temp').textContent = Math.round(c.temperature_2m) + '°';
     $('wx-cond').textContent = info[0] + ' · 체감 ' + Math.round(c.apparent_temperature) + '°';
