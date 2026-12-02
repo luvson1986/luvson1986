@@ -1055,6 +1055,23 @@
     $('hero').classList.toggle('ink-dark', !dark);
     document.documentElement.style.setProperty('--hero-a', cols[0]);
     document.documentElement.style.setProperty('--hero-b', cols[1]);
+    // 같은 톤 안에서 뭉게뭉게 번지는 그라데이션 (해외 국기 배경처럼).
+    // 위로 갈수록 밝게(라이트) / 어둡게(다크) 풀어서 아이폰 상단 흐림과 이어지고, 가운데·아래에 색을 더 써요
+    var A = toHsl(seasonColors[0]), B = toHsl(seasonColors[1] || seasonColors[0]);
+    var tone = function (x, sMul, l) { return fromHsl(x[0], Math.min(dark ? 0.7 : 0.68, x[1] * sMul), l); };
+    var top = dark ? tone(A, 0.55, 0.07) : tone(A, 0.45, 0.955);
+    var a1 = dark ? tone(A, 0.85, 0.2) : tone(A, 0.85, 0.79);
+    var a2 = dark ? tone(A, 0.9, 0.15) : tone(A, 0.95, 0.72);
+    var b1 = dark ? tone(B, 0.85, 0.18) : tone(B, 0.85, 0.76);
+    var b2 = dark ? tone(B, 0.9, 0.13) : tone(B, 0.95, 0.69);
+    var clear = function (h) { return h + '00'; };
+    $('hero-bg').style.background = [
+      'radial-gradient(70% 38% at 12% 58%, ' + a1 + ' 0%, ' + a1 + 'aa 45%, ' + clear(a1) + ' 100%)',
+      'radial-gradient(75% 42% at 92% 72%, ' + b1 + ' 0%, ' + b1 + 'aa 45%, ' + clear(b1) + ' 100%)',
+      'radial-gradient(90% 40% at 35% 100%, ' + a2 + ' 0%, ' + a2 + 'bb 50%, ' + clear(a2) + ' 100%)',
+      'radial-gradient(60% 30% at 85% 102%, ' + b2 + ' 0%, ' + clear(b2) + ' 100%)',
+      'linear-gradient(180deg, ' + top + ' 0%, ' + mixHex(top, a1, 0.45) + ' 22%, ' + mixHex(a1, b1, 0.5) + ' 62%, ' + b2 + ' 100%)'
+    ].join(', ');
     var meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.setAttribute('content', cols[0]);
     syncStatusBand();
   }
