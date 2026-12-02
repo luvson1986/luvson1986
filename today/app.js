@@ -611,18 +611,20 @@
         mist.addColorStop(1, 'rgba(190,205,225,0)');
         ctx.globalAlpha = 1; ctx.fillStyle = mist; ctx.fillRect(0, -ext, w, h + ext);
       }
+      var lightBg = document.getElementById('hero').classList.contains('ink-dark'); // 밝은 배경이면 비·눈을 진한 색으로
       for (var q = 0; q < wxParts.length; q++) {
         var r = wxParts[q];
         if (wx.kind === 'snow') {
           r.x += r.vx + wind.dx * r.z + Math.sin(tt * 0.7 + r.ph) * 0.35 * r.z * wind.sway; r.y += r.vy;
           var sg = ctx.createRadialGradient(r.x, r.y, 0, r.x, r.y, r.s);
-          sg.addColorStop(0, 'rgba(255,255,255,' + r.o + ')'); sg.addColorStop(0.55, 'rgba(255,255,255,' + (r.o * 0.6) + ')'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+          var sc = lightBg ? '150,170,205' : '255,255,255';
+          sg.addColorStop(0, 'rgba(' + sc + ',' + r.o + ')'); sg.addColorStop(0.55, 'rgba(' + sc + ',' + (r.o * 0.6) + ')'); sg.addColorStop(1, 'rgba(' + sc + ',0)');
           ctx.globalAlpha = 1; ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(r.x, r.y, r.s, 0, Math.PI * 2); ctx.fill();
         } else {
           r.x += r.vx; r.y += r.vy;
           var ex = r.x + r.vx * (r.s / r.vy), ey = r.y + r.s;
           var rg2 = ctx.createLinearGradient(r.x, r.y, ex, ey);
-          rg2.addColorStop(0, 'rgba(255,255,255,0)'); rg2.addColorStop(1, 'rgba(235,242,255,' + r.o + ')');
+          rg2.addColorStop(0, lightBg ? 'rgba(70,95,135,0)' : 'rgba(255,255,255,0)'); rg2.addColorStop(1, lightBg ? 'rgba(70,95,135,' + r.o + ')' : 'rgba(235,242,255,' + r.o + ')');
           ctx.globalAlpha = 1; ctx.strokeStyle = rg2; ctx.lineWidth = r.wd; ctx.lineCap = 'round';
           ctx.beginPath(); ctx.moveTo(r.x, r.y); ctx.lineTo(ex, ey); ctx.stroke();
         }
@@ -1000,7 +1002,7 @@
     var cols = agg.map(function (a) {
       var c = a[0], x = toHsl(c);
       if (dark) c = isWhite(c) ? mixHex(main[0], '#121212', 0.8) : fromHsl(x[0], Math.min(1, x[1] * 0.9), Math.max(0.1, x[2] * 0.42));
-      else c = isWhite(c) ? mixHex('#ffffff', main[0], 0.1) : fromHsl(x[0], x[1], Math.min(0.62, Math.max(0.34, x[2])));
+      else c = isWhite(c) ? mixHex('#ffffff', main[0], 0.08) : lightTone(x);
       return [c, a[1]];
     });
     // 형태 없이 뭉게뭉게: 색마다 큰 번짐(radial)을 하나씩, 면적 비율만큼 크기를 키워서 겹쳐요.
@@ -1043,10 +1045,14 @@
   }
   // 한국 시즌 배경도 라이트는 지금 색 그대로, 다크는 같은 색을 깊게 눌러서
   var seasonColors = null;
+  // 라이트 모드 배경 톤: 색상은 그대로, 채도는 살짝 낮추고 명도는 높게 (원래 밝기 차이는 조금 남겨요)
+  function lightTone(x) { return fromHsl(x[0], Math.min(0.62, x[1] * 0.75), 0.8 + Math.min(0.1, x[2] * 0.12)); }
   function paintSeason() {
     if (!seasonColors || travelBands) return;
     var dark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
-    var cols = seasonColors.map(function (c) { if (!dark) return c; var x = toHsl(c); return fromHsl(x[0], Math.min(1, x[1] * 0.9), Math.max(0.08, x[2] * 0.45)); });
+    // 라이트: 같은 색의 연한 톤(파랑 → 연하늘), 다크: 깊은 톤(파랑 → 네이비)
+    var cols = seasonColors.map(function (c) { var x = toHsl(c); return dark ? fromHsl(x[0], Math.min(1, x[1] * 0.9), Math.max(0.08, x[2] * 0.4)) : lightTone(x); });
+    $('hero').classList.toggle('ink-dark', !dark);
     document.documentElement.style.setProperty('--hero-a', cols[0]);
     document.documentElement.style.setProperty('--hero-b', cols[1]);
     var meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.setAttribute('content', cols[0]);
@@ -1065,7 +1071,7 @@
     var cc = (w.cc || '').toUpperCase();
     var inKorea = cc === 'KR' || (!cc && w.lat > 32.5 && w.lat < 39 && w.lon > 124 && w.lon < 132);
     if (!cc || cc === 'KR') {
-      if (travelMode) { travelMode = false; travelBands = null; $('hero').classList.remove('travel', 'ink-dark'); $('hero-bg').style.background = ''; syncStatusBand(); }
+      if (travelMode) { travelMode = false; travelBands = null; $('hero').classList.remove('travel', 'ink-dark'); $('hero-bg').style.background = ''; paintSeason(); syncStatusBand(); }
       if (inKorea && !w.sample) {
         // 시즌 날짜는 서 있는 자리의 고도·GPS 오차에 흔들리지 않게 '지역'(위도 0.5° 단위) 기준으로만 맞춰요
         seasonCtx = { lat: Math.round(w.lat * 2) / 2, elev: 50, anomaly: null, today: new Date(), place: w.place };
