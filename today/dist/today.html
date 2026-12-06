@@ -60,7 +60,7 @@
   --accent-soft: #f5e1df;
   --good: #4a7f4f;
   --warn: #b86b00;
-  --bad: #c8553d;
+  --bad: #c8553d; --imp: #b3261e; /* 중요 일정 글자: 라이트에서 또렷하게 */
   --cat-meeting: #1d5bd8;
   --cat-focus: #7a4fd0;
   --cat-personal: #d0731f;
@@ -82,7 +82,7 @@
   :root {
     --bg: #121212; --surface: #171717; --surface-2: #1e1d1d; --ink: #efedeb; --ink-2: #b8b4b1; --ink-3: #888481;
     --line: #2e2c2c; --accent: #e2645a; --accent-ink: #ffffff; --accent-soft: #2e2726;
-    --good: #78a684; --warn: #d9a463; --bad: #ee8a6c;
+    --good: #78a684; --warn: #d9a463; --bad: #ee8a6c; --imp: #ff8f80;
     --cat-meeting: #6f9dff; --cat-focus: #b392ff; --cat-personal: #f0a050; --cat-health: #4cc48d;
     --thumb-l: 32%;
     color-scheme: dark;
@@ -312,9 +312,10 @@ a { color: var(--accent); }
 .imp-check { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: var(--r-s); background: var(--surface-2); cursor: pointer; font-size: 13px; color: var(--ink-2); }
 .imp-check input { width: 18px; height: 18px; accent-color: var(--bad); margin: 0; }
 .imp-check b { color: var(--bad); margin-right: 6px; }
-.tl-item.imp .tl-title { color: var(--bad); }
+.tl-item.imp .tl-title { color: var(--imp); }
 .hero-nn .nn-item.imp .nn-title { color: #ff9a9a; }
-#dt-title.imp { color: var(--bad); }
+.hero.ink-dark .hero-nn .nn-item.imp .nn-title { color: #b3261e; }
+#dt-title.imp { color: var(--imp); }
 .dt-tags { display: flex; gap: 6px; align-items: center; }
 .dt-tags .tl-tag { color: var(--c); }
 .imp-toggle {
@@ -737,7 +738,7 @@ a.wk-row:active { background: var(--surface-2); }
   font-size: 15px; padding: 1px 6px; border-radius: 6px;
   background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--ink); overflow-wrap: anywhere;
 }
-.dl-item.imp { color: var(--bad); font-weight: 600; }
+.dl-item.imp { color: var(--imp); font-weight: 600; }
 .dl-item.done { opacity: 0.45; text-decoration: line-through; }
 .dl-time { font-family: var(--f-mono); font-size: 13.5px; margin-right: 1px; }
 .dl-memo { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3); margin-left: 4px; vertical-align: 3px; }
