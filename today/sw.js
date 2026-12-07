@@ -1,33 +1,32 @@
 /* 오늘 서비스 워커
-   앱 파일은 네트워크 우선(항상 최신), 오프라인이면 저장해 둔 버전으로 열려요.
+   앱 파일은 저장해 둔 버전으로 바로 열고, 새 버전은 뒤에서 통째로 받아 둬요.
    날씨·뉴스 같은 외부 요청은 건드리지 않아요. */
-var CACHE = 'today-v224';
+var CACHE = 'today-v225';
 var SHELL = ['./', './index.html', './styles.css', './i18n.js', './data.js', './season-info.js', './travel-kw.js', './i18n-data.js', './phrases.js', './app.js', './manifest.webmanifest', './icons/icon-192.png', './icons/source.png', './icons/source-dark.png'];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
+  // 새 버전 파일은 HTTP 캐시를 건너뛰고 서버에서 직접 받아 저장해요
+  e.waitUntil(caches.open(CACHE).then(function (c) {
+    return Promise.all(SHELL.map(function (u) { return fetch(new Request(u, { cache: 'reload' })).then(function (r) { if (r.ok) return c.put(u, r); }); }));
+  }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
     return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
+// 앱 파일은 저장해 둔 버전으로 바로 열어요(네트워크를 기다리지 않아서 빨라요).
+// 새 버전은 sw.js가 바뀌면 위 install에서 통째로 받아 두고, 받아지면 앱이 한 번 새로 고쳐요(app.js).
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  // 네트워크 우선이지만 1.5초 안에 안 오면 저장해 둔 버전으로 먼저 열어요 (켤 때 흰 화면이 길지 않게)
-  var net = fetch(req, { cache: 'no-cache' }).then(function (res) {
-    var copy = res.clone();
-    caches.open(CACHE).then(function (c) { c.put(req, copy); });
-    return res;
+  var cached = caches.open(CACHE).then(function (c) {
+    return c.match(req, { ignoreSearch: true }).then(function (hit) { return hit || (req.mode === 'navigate' ? c.match('./index.html') || c.match('./') : null); });
   });
-  var cached = caches.match(req).then(function (hit) { return hit || (req.mode === 'navigate' ? caches.match('./index.html') : null); });
-  e.respondWith(new Promise(function (resolve) {
-    var done = false, finish = function (r) { if (!done && r) { done = true; resolve(r); } };
-    net.then(finish, function () { cached.then(function (h) { finish(h); if (!done) resolve(Response.error()); }); });
-    setTimeout(function () { cached.then(finish); }, 1500);
+  e.respondWith(cached.then(function (hit) {
+    if (hit) return hit;
+    return fetch(req).catch(function () { return Response.error(); });
   }));
-  if (e.waitUntil) e.waitUntil(net.catch(function () {}));
 });
 
 // 알림 서버에서 온 푸시 → 알림 표시

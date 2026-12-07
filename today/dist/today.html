@@ -7064,7 +7064,13 @@ window.PHRASE_TOPICS = [
 
   /* 홈 화면 앱: 오프라인 지원, 저장소 보존 요청 */
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(function () {});
+    var hadCtl = !!navigator.serviceWorker.controller, openedAt = Date.now();
+    navigator.serviceWorker.register('sw.js').then(function (reg) { reg.update().catch(function () {}); }).catch(function () {});
+    // 새 버전이 받아져 바뀌면: 켠 직후(8초 안)이고 팝업이 없으면 바로 새로 고쳐 최신으로, 아니면 다음에 켤 때 적용돼요
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadCtl) return; hadCtl = true;
+      if (Date.now() - openedAt < 8000 && !document.querySelector('dialog[open]')) location.reload();
+    });
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
 
@@ -7328,7 +7334,7 @@ window.PHRASE_TOPICS = [
     setTimeout(function () {
       sp.style.opacity = '0';
       setTimeout(function () { sp.remove(); }, 400);
-    }, Math.max(0, 600 - (Date.now() - splashStart)));
+    }, Math.max(0, 200 - (Date.now() - splashStart)));
   }
   setTimeout(hideSplash, 8000);
   // 날씨 → 레이더(비·눈)·환율까지 다 받은 뒤에 스플래시를 걷어요. 각각 오래 걸리면 3초에서 끊어요
