@@ -798,6 +798,12 @@
         navigator.geolocation.getCurrentPosition(function (pos) {
           if (done) return; done = true;
           var g = { mode: 'auto', lat: +pos.coords.latitude.toFixed(3), lon: +pos.coords.longitude.toFixed(3), name: '현재 위치' };
+          // 지난번과 거의 같은 자리(약 3km 안)면 지역 이름을 다시 묻지 않고 그대로 써요
+          var prev = store.get('lastGps', null);
+          if (prev && prev.loc && prev.loc.cc && Math.abs(prev.loc.lat - g.lat) < 0.03 && Math.abs(prev.loc.lon - g.lon) < 0.03) {
+            g.name = prev.loc.name; g.cc = prev.loc.cc; g.country = prev.loc.country;
+            store.set('lastGps', { at: Date.now(), loc: g }); resolve(g); return;
+          }
           getJSON('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + g.lat + '&longitude=' + g.lon + '&localityLanguage=ko', 4000)
             .then(function (r) { g.name = r.city || r.locality || r.principalSubdivision || g.name; g.cc = r.countryCode || ''; g.country = r.countryName || ''; })
             .catch(function () {})
@@ -833,7 +839,9 @@
         // 오늘 0~23시 기온 (출퇴근 시간 옷차림용)
         var day = d.current.time.slice(0, 10), today = [];
         d.hourly.time.forEach(function (t, i) { if (t.slice(0, 10) === day) today[+t.slice(11, 13)] = d.hourly.temperature_2m[i]; });
-        return { elev: d.elevation, source: d.source || 'open-meteo', lat: loc.lat, lon: loc.lon, place: loc.name, cc: loc.cc || '', country: loc.country || '', current: d.current, daily: d.daily, hours: hours, today: today, air: res[1], sample: false };
+        var out = { elev: d.elevation, source: d.source || 'open-meteo', lat: loc.lat, lon: loc.lon, place: loc.name, cc: loc.cc || '', country: loc.country || '', current: d.current, daily: d.daily, hours: hours, today: today, air: res[1], sample: false };
+        store.set('wxLast', { at: Date.now(), w: out }); // 다음에 켤 때 바로 그리려고
+        return out;
       }).catch(function () { return sampleWeather(loc); });
     }).catch(function () { return sampleWeather(null); });
   }
@@ -3177,8 +3185,20 @@
   setTimeout(hideSplash, 8000);
   // 날씨 → 레이더(비·눈)·환율까지 다 받은 뒤에 스플래시를 걷어요. 각각 오래 걸리면 3초에서 끊어요
   var cap = function (pr) { return pr ? Promise.race([pr, new Promise(function (r) { setTimeout(r, 3000); })]).catch(function () {}) : null; };
-  loadWeather().then(renderWeather).then(function () { return Promise.all([cap(radarWait), cap(fxWait)]); })
-    .then(function () { requestAnimationFrame(function () { requestAnimationFrame(hideSplash); }); }, hideSplash);
+  // 켤 때 빠르게: 최근 6시간 안에 받아 둔 날씨가 있으면 그걸로 바로 그리고 스플래시를 걷은 뒤, 새 날씨는 뒤에서 받아 바꿔요.
+  // (위치·지역 이름·예보 두 곳·레이더·환율을 차례로 기다리면 몇 초씩 걸려서)
+  var wxLast = store.get('wxLast', null), quick = false;
+  if (wxLast && wxLast.w && Date.now() - wxLast.at < 6 * 3600e3) {
+    try { renderWeather(wxLast.w); quick = true; } catch (e) { quick = false; }
+  }
+  if (quick) {
+    requestAnimationFrame(function () { requestAnimationFrame(hideSplash); });
+    // 새로 받기에 실패하면(오프라인 등) 예시 날씨로 덮지 않고 받아 둔 날씨를 그대로 둬요
+    loadWeather().then(function (w) { if (!w.sample) renderWeather(w); });
+  } else {
+    loadWeather().then(renderWeather).then(function () { return Promise.all([cap(radarWait), cap(fxWait)]); })
+      .then(function () { requestAnimationFrame(function () { requestAnimationFrame(hideSplash); }); }, hideSplash);
+  }
 
   scheduleReminders();
   document.addEventListener('visibilitychange', function () { if (!document.hidden) scheduleReminders(); });
