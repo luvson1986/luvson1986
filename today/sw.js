@@ -1,7 +1,7 @@
 /* 오늘 서비스 워커
    앱 파일은 저장해 둔 버전으로 바로 열고, 새 버전은 뒤에서 통째로 받아 둬요.
    날씨·뉴스 같은 외부 요청은 건드리지 않아요. */
-var CACHE = 'today-v225';
+var CACHE = 'today-v226';
 var SHELL = ['./', './index.html', './styles.css', './i18n.js', './data.js', './season-info.js', './travel-kw.js', './i18n-data.js', './phrases.js', './app.js', './manifest.webmanifest', './icons/icon-192.png', './icons/source.png', './icons/source-dark.png'];
 
 self.addEventListener('install', function (e) {

@@ -936,7 +936,9 @@
           ' · 예보 ' + mm.toFixed(1) + 'mm ' + wmo(c.weather_code)[0] + ' · ' + String(k.time || '').slice(-4).replace(/(\d\d)(\d\d)/, '$1:$2') + ' 관측 → ' + (on ? (kindNow === 'snow' ? '눈 표시' : '비 표시') : '표시 안 함');
       }).catch(function (e) { return byRadar().then(function () { var el = $('wx-why'); if (el) el.textContent += ' · 기상청 서버 연결 실패'; }); });
     };
-    if (w.sample || w.lat == null) { scene.setWeather(null, 0); why(null, false); }
+    // 켤 때 잠깐 쓰는 '지난번 날씨'로는 비·눈을 띄우지 않아요 (몇 시간 전 값일 수 있어서). 새 날씨가 오면 그때 판단
+    if (w.cached) { scene.setWeather(null, 0); var we = $('wx-why'); if (we) we.textContent = '실시간 비 판단 · 새 날씨 받는 중(지난번 날씨 표시) → 표시 안 함'; }
+    else if (w.sample || w.lat == null) { scene.setWeather(null, 0); why(null, false); }
     else radarWait = srv && inKR ? byKma() : byRadar().then(function () { var el = $('wx-why'); if (el && inKR) el.textContent += ' · 기상청: 알림 서버 주소 없음'; });
     $('wx-icon').textContent = info[1];
     $('wx-temp').textContent = Math.round(c.temperature_2m) + '°';
@@ -3195,7 +3197,7 @@
   // (위치·지역 이름·예보 두 곳·레이더·환율을 차례로 기다리면 몇 초씩 걸려서)
   var wxLast = store.get('wxLast', null), quick = false;
   if (wxLast && wxLast.w && Date.now() - wxLast.at < 6 * 3600e3) {
-    try { renderWeather(wxLast.w); quick = true; } catch (e) { quick = false; }
+    try { wxLast.w.cached = true; renderWeather(wxLast.w); quick = true; } catch (e) { quick = false; }
   }
   if (quick) {
     requestAnimationFrame(function () { requestAnimationFrame(hideSplash); });
