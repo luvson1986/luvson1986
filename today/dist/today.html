@@ -1431,6 +1431,7 @@ html.hero-light .status-band { background-image: linear-gradient(180deg, rgba(25
     <div class="form-actions">
       <button type="button" class="primary-btn" id="settings-save">저장</button>
     </div>
+    <p class="hint" id="app-ver" style="text-align:center;margin-top:12px"></p>
   </form>
 </dialog>
 
@@ -4205,6 +4206,7 @@ window.PHRASE_TOPICS = [
   var GRIP = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 7h16v2H4zM4 11h16v2H4zM4 15h16v2H4z"/></svg>';
 
   var $ = function (id) { return document.getElementById(id); };
+  var APP_VER = 'v231';
   var store = {
     get: function (k, d) { try { var v = localStorage.getItem('pa:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: function (k, v) { try { localStorage.setItem('pa:' + k, JSON.stringify(v)); } catch (e) { /* 저장 불가 환경 */ } }
@@ -5043,7 +5045,9 @@ window.PHRASE_TOPICS = [
         // (레이더 이미지에 땅 반사·오류 무늬가 찍혀 맑은 날 49칸이 다 찬 적이 있어서)
         var clear = c.weather_code <= 1 && pop < 20 && mm === 0;
         if (r && !hint && clear && r.hit > 0) r.ignored = true;
-        var on = sure || (hint && r != null && r.hit >= 10) || (r != null && !r.ignored && r.hit >= 25) || (r == null && mm >= 0.1);
+        // 레이더만으로는 띄우지 않아요: 예보에도 실제 비 낌새(강수량·비 날씨 코드)가 있어야 해요 (맑은 날 오표시가 잦아서)
+        var wet = mm >= 0.1 || !!rainCode;
+        var on = sure || (wet && r != null && !r.ignored && r.hit >= 10) || (r == null && mm >= 0.1 && !!rainCode);
         // 레이더 세기는 넓게 찍혔을 때만 반영 (가장자리 몇 칸이면 그칠 무렵이라 약하게)
         scene.setWeather(on ? kindNow : null, on ? Math.max(lvNow, r && r.hit >= 25 ? r.lv : 1) : 0);
         why(r, on);
@@ -5071,7 +5075,8 @@ window.PHRASE_TOPICS = [
         var nearN = (k.nearby || []).filter(function (x) { return (x.rn15 || 0) > 0; }).length;
         var near = nearN >= 2 || (nearN >= 1 && weak);
         var det = k.re > 0, amt = (k.rn15 || 0) > 0, recent = (k.rn60 || 0) > 0;
-        var gauge = amt || (recent && (det || weak)) || (det && (weak || recent || nearN >= 1)) || near;
+        // 실제로 강수량계에 쌓였거나(15분·1시간), 감지기+예보 낌새가 함께 있을 때만 (근처 관측소만으로는 띄우지 않아요)
+        var gauge = amt || (recent && (det || weak)) || (det && (mm > 0 || !!rainCode));
         var detOnly = det && !gauge;
         var model = mm >= 0.1 && !!rainCode;
         var on = gauge || model;
@@ -5080,7 +5085,7 @@ window.PHRASE_TOPICS = [
         scene.setWeather(on ? kindNow : null, on ? (mmh >= 4 ? 3 : mmh >= 1 ? 2 : 1) : 0);
         var el = $('wx-why');
         if (el) el.textContent = '실시간 비 판단 · 기상청 ' + (k.name || k.stn) + ' 관측소(' + k.km + 'km) · 강수감지 ' + (k.re == null ? '감지기 없음' : (k.re > 0 ? (detOnly ? '있음(이슬·서리로 보고 무시)' : '있음') : '없음') + (k.reName && k.reName !== k.name ? '(' + k.reName + ' ' + k.reKm + 'km)' : '')) +
-          ' · 15분 ' + (k.rn15 == null ? '-' : k.rn15.toFixed(1) + 'mm') + ' · 1시간 ' + (k.rn60 == null ? '-' : k.rn60.toFixed(1) + 'mm') + (near ? ' · 근처 관측소 비' : '') +
+          ' · 15분 ' + (k.rn15 == null ? '-' : k.rn15.toFixed(1) + 'mm') + ' · 1시간 ' + (k.rn60 == null ? '-' : k.rn60.toFixed(1) + 'mm') + (near ? ' · 근처 관측소 비(참고만)' : '') +
           ' · 예보 ' + mm.toFixed(1) + 'mm ' + wmo(c.weather_code)[0] + ' · ' + String(k.time || '').slice(-4).replace(/(\d\d)(\d\d)/, '$1:$2') + ' 관측 → ' + (on ? (kindNow === 'snow' ? '눈 표시' : '비 표시') : '표시 안 함');
       }).catch(function (e) { return byRadar().then(function () { var el = $('wx-why'); if (el) el.textContent += ' · 기상청 서버 연결 실패'; }); });
     };
@@ -5628,46 +5633,51 @@ window.PHRASE_TOPICS = [
       pickVoice();
       try { speechSynthesis.addEventListener('voiceschanged', pickVoice); } catch (e) { speechSynthesis.onvoiceschanged = pickVoice; }
     }
-    // Fallback player: an <audio> element unlocked inside the tap, so it can play later without a new gesture.
-    var enAudio = null;
-    var SILENT = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
-    var playAudioTTS = function (text) {
-      if (!enAudio) return false;
-      enAudio.src = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&ttsspeed=0.9&q=' + encodeURIComponent(text.slice(0, 190));
-      var pr = enAudio.play();
-      if (pr && pr.catch) pr.catch(function () { toast('음성을 재생하지 못했어요. 무음 스위치·볼륨·인터넷을 확인해 주세요'); });
-      return true;
-    };
-    $('en-speak').onclick = function () {
-      var text = $('en-text').textContent.trim();
-      if (!text) return;
-      if (!enAudio) { enAudio = new Audio(); enAudio.setAttribute('playsinline', ''); }
-      // stop if anything is playing
-      if (!enAudio.paused) { enAudio.pause(); return; }
+    // 듣기: 아이폰 홈 화면 앱에서는 음성 합성(speechSynthesis)이 소리 없이 무시되거나 무음 스위치에 막히는 일이 많아서
+    // 음성 파일(오디오)을 먼저 재생하고, 그게 안 되면(오프라인 등) 음성 합성으로 읽어요.
+    var enAudio = null, enBtn = $('en-speak');
+    var enState = function (t) { enBtn.textContent = t; };
+    var enDone = function () { enState('듣기'); };
+    var speakSynth = function (text, reason) {
       var ss = window.speechSynthesis;
-      if (ss && (ss.speaking || ss.pending)) { ss.cancel(); return; }
-      var useAudio = !ss || !window.SpeechSynthesisUtterance || store.get('enTtsAudio', false);
-      if (useAudio) { playAudioTTS(text); return; }
-      // unlock the audio element within this gesture
-      enAudio.src = SILENT; var up = enAudio.play(); if (up && up.catch) up.catch(function () {});
+      if (!ss || !window.SpeechSynthesisUtterance) { enDone(); toast('음성을 재생하지 못했어요' + (reason ? ' (' + reason + ')' : '')); return; }
       if (!enVoice) pickVoice();
       var u = new SpeechSynthesisUtterance(text);
-      enUtter = u; // keep a reference: iOS drops utterances that get garbage-collected
+      enUtter = u;
       u.lang = (enVoice && enVoice.lang) || 'en-US';
       if (enVoice) u.voice = enVoice;
       u.rate = 0.92; u.volume = 1;
-      var started = false, failed = false;
-      u.onstart = function () { started = true; };
-      u.onerror = function (ev) { if (ev && (ev.error === 'interrupted' || ev.error === 'canceled')) return; failed = true; };
+      var started = false;
+      u.onstart = function () { started = true; enState('■ 멈춤'); };
+      u.onend = enDone;
+      u.onerror = function (ev) { enDone(); if (ev && (ev.error === 'interrupted' || ev.error === 'canceled')) return; toast('음성을 재생하지 못했어요 (' + ((ev && ev.error) || reason || '알 수 없음') + ')'); };
       if (ss.paused) ss.resume();
       ss.speak(u);
-      setTimeout(function () {
-        if (!failed && (started || ss.speaking)) return;
-        // iOS home-screen apps often have no working speech engine: switch to the audio fallback for good
-        try { ss.cancel(); } catch (x) {}
-        store.set('enTtsAudio', true);
-        playAudioTTS(text);
-      }, 1200);
+      setTimeout(function () { if (!started && !ss.speaking) { enDone(); toast('소리가 안 나요' + (reason ? ' (' + reason + ')' : '') + ' · 인터넷·볼륨을 확인해 주세요'); } }, 2000);
+    };
+    enBtn.onclick = function () {
+      var text = $('en-text').textContent.trim();
+      if (!text) return;
+      var ss = window.speechSynthesis;
+      // 재생 중이면 멈춤
+      if (enAudio && !enAudio.paused) { enAudio.pause(); enDone(); return; }
+      if (ss && (ss.speaking || ss.pending)) { ss.cancel(); enDone(); return; }
+      // 무음 스위치가 켜져 있어도 소리가 나게 (iOS 17+)
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (x) {}
+      if (!enAudio) {
+        enAudio = new Audio(); enAudio.setAttribute('playsinline', ''); enAudio.preload = 'auto';
+        enAudio.addEventListener('playing', function () { enAudio._ok = true; enState('■ 멈춤'); });
+        enAudio.addEventListener('ended', enDone);
+        enAudio.addEventListener('pause', enDone);
+      }
+      var failed = false; enAudio._ok = false;
+      var fail = function (why) { if (failed) return; failed = true; try { enAudio.pause(); } catch (x) {} speakSynth(text, why); };
+      enAudio.onerror = function () { fail('음성 파일 못 받음'); };
+      enState('불러오는 중…');
+      enAudio.src = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&ttsspeed=0.9&q=' + encodeURIComponent(text.slice(0, 190));
+      var pr = enAudio.play();
+      if (pr && pr.catch) pr.catch(function (err) { fail(err && err.name === 'NotAllowedError' ? '재생 차단됨' : '재생 실패'); });
+      setTimeout(function () { if (!failed && !enAudio._ok) fail('응답 없음'); }, 5000);
     };
     $('en-copy').onclick = function () {
       var text = $('en-text').textContent;
@@ -7111,6 +7121,7 @@ window.PHRASE_TOPICS = [
   }
 
   /* 홈 화면 앱: 오프라인 지원, 저장소 보존 요청 */
+  var verEl = $('app-ver'); if (verEl) verEl.textContent = '앱 버전 ' + APP_VER;
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     var hadCtl = !!navigator.serviceWorker.controller, openedAt = Date.now();
     navigator.serviceWorker.register('sw.js').then(function (reg) { reg.update().catch(function () {}); }).catch(function () {});
