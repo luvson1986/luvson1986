@@ -5628,29 +5628,46 @@ window.PHRASE_TOPICS = [
       pickVoice();
       try { speechSynthesis.addEventListener('voiceschanged', pickVoice); } catch (e) { speechSynthesis.onvoiceschanged = pickVoice; }
     }
+    // Fallback player: an <audio> element unlocked inside the tap, so it can play later without a new gesture.
+    var enAudio = null;
+    var SILENT = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
+    var playAudioTTS = function (text) {
+      if (!enAudio) return false;
+      enAudio.src = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&ttsspeed=0.9&q=' + encodeURIComponent(text.slice(0, 190));
+      var pr = enAudio.play();
+      if (pr && pr.catch) pr.catch(function () { toast('음성을 재생하지 못했어요. 무음 스위치·볼륨·인터넷을 확인해 주세요'); });
+      return true;
+    };
     $('en-speak').onclick = function () {
-      if (!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) { toast('이 브라우저는 음성 듣기를 지원하지 않아요'); return; }
-      var ss = window.speechSynthesis;
-      if (!enVoice) pickVoice();
       var text = $('en-text').textContent.trim();
       if (!text) return;
+      if (!enAudio) { enAudio = new Audio(); enAudio.setAttribute('playsinline', ''); }
+      // stop if anything is playing
+      if (!enAudio.paused) { enAudio.pause(); return; }
+      var ss = window.speechSynthesis;
+      if (ss && (ss.speaking || ss.pending)) { ss.cancel(); return; }
+      var useAudio = !ss || !window.SpeechSynthesisUtterance || store.get('enTtsAudio', false);
+      if (useAudio) { playAudioTTS(text); return; }
+      // unlock the audio element within this gesture
+      enAudio.src = SILENT; var up = enAudio.play(); if (up && up.catch) up.catch(function () {});
+      if (!enVoice) pickVoice();
       var u = new SpeechSynthesisUtterance(text);
       enUtter = u; // keep a reference: iOS drops utterances that get garbage-collected
       u.lang = (enVoice && enVoice.lang) || 'en-US';
       if (enVoice) u.voice = enVoice;
       u.rate = 0.92; u.volume = 1;
-      var started = false;
+      var started = false, failed = false;
       u.onstart = function () { started = true; };
-      u.onerror = function (e) { if (e && (e.error === 'interrupted' || e.error === 'canceled')) return; toast('음성 재생에 실패했어요 (' + ((e && e.error) || '알 수 없음') + ')'); };
-      // iOS: speak() right after cancel() is often swallowed, so only cancel when something is playing
-      if (ss.speaking || ss.pending) { ss.cancel(); return; } // second tap stops playback
+      u.onerror = function (ev) { if (ev && (ev.error === 'interrupted' || ev.error === 'canceled')) return; failed = true; };
       if (ss.paused) ss.resume();
       ss.speak(u);
       setTimeout(function () {
-        if (started || ss.speaking) return;
-        if (ss.paused) { ss.resume(); return; }
-        toast('소리가 안 나면 무음 스위치와 볼륨을 확인해 주세요');
-      }, 1500);
+        if (!failed && (started || ss.speaking)) return;
+        // iOS home-screen apps often have no working speech engine: switch to the audio fallback for good
+        try { ss.cancel(); } catch (x) {}
+        store.set('enTtsAudio', true);
+        playAudioTTS(text);
+      }, 1200);
     };
     $('en-copy').onclick = function () {
       var text = $('en-text').textContent;
