@@ -1,7 +1,7 @@
 /* 오늘 서비스 워커
    앱 파일은 저장해 둔 버전으로 바로 열고, 새 버전은 뒤에서 통째로 받아 둬요.
    날씨·뉴스 같은 외부 요청은 건드리지 않아요. */
-var CACHE = 'today-v231';
+var CACHE = 'today-v232';
 var SHELL = ['./', './index.html', './styles.css', './i18n.js', './data.js', './season-info.js', './travel-kw.js', './i18n-data.js', './phrases.js', './app.js', './manifest.webmanifest', './icons/icon-192.png', './icons/source.png', './icons/source-dark.png'];
 
 self.addEventListener('install', function (e) {
@@ -20,6 +20,7 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  if (/\/audio\/[^/]+\.mp3$/.test(new URL(req.url).pathname)) return; // 음성 파일은 브라우저가 직접 받게 (부분 요청 때문에)
   var cached = caches.open(CACHE).then(function (c) {
     return c.match(req, { ignoreSearch: true }).then(function (hit) { return hit || (req.mode === 'navigate' ? c.match('./index.html') || c.match('./') : null); });
   });

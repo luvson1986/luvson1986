@@ -57,7 +57,7 @@
   var GRIP = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 7h16v2H4zM4 11h16v2H4zM4 15h16v2H4z"/></svg>';
 
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = 'v231';
+  var APP_VER = 'v232';
   var store = {
     get: function (k, d) { try { var v = localStorage.getItem('pa:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: function (k, v) { try { localStorage.setItem('pa:' + k, JSON.stringify(v)); } catch (e) { /* 저장 불가 환경 */ } }
@@ -1525,9 +1525,12 @@
       var fail = function (why) { if (failed) return; failed = true; try { enAudio.pause(); } catch (x) {} speakSynth(text, why); };
       enAudio.onerror = function () { fail('음성 파일 못 받음'); };
       enState('불러오는 중…');
-      enAudio.src = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&ttsspeed=0.9&q=' + encodeURIComponent(text.slice(0, 190));
+      // 문장마다 미리 만들어 둔 음성 파일(audio/<문장 해시>.mp3)을 재생해요
+      var h = 0x811c9dc5;
+      for (var ci = 0; ci < text.length; ci++) { h ^= text.charCodeAt(ci); h = Math.imul(h, 0x01000193) >>> 0; }
+      enAudio.src = 'audio/' + ('0000000' + h.toString(16)).slice(-8) + '.mp3';
       var pr = enAudio.play();
-      if (pr && pr.catch) pr.catch(function (err) { fail(err && err.name === 'NotAllowedError' ? '재생 차단됨' : '재생 실패'); });
+      if (pr && pr.catch) pr.catch(function (err) { fail(err && err.name === 'NotAllowedError' ? '재생 차단됨' : '재생 실패: ' + ((err && err.name) || '')); });
       setTimeout(function () { if (!failed && !enAudio._ok) fail('응답 없음'); }, 5000);
     };
     $('en-copy').onclick = function () {
