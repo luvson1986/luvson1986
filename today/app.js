@@ -1469,11 +1469,40 @@
     renderPhrase();
     $('en-history').onclick = function () { $('en-search').value = ''; renderStudied(); openDialog($('en-dialog')); };
     $('en-search').addEventListener('input', renderStudied);
+    var enVoice = null, enUtter = null;
+    var pickVoice = function () {
+      var vs = speechSynthesis.getVoices() || [];
+      var en = vs.filter(function (v) { return /^en[-_]US/i.test(v.lang); });
+      if (!en.length) en = vs.filter(function (v) { return /^en/i.test(v.lang); });
+      enVoice = en.filter(function (v) { return /Samantha|Ava|Allison|Susan|Karen|Daniel/.test(v.name); })[0] || en.filter(function (v) { return v.localService; })[0] || en[0] || null;
+    };
+    if ('speechSynthesis' in window) {
+      pickVoice();
+      try { speechSynthesis.addEventListener('voiceschanged', pickVoice); } catch (e) { speechSynthesis.onvoiceschanged = pickVoice; }
+    }
     $('en-speak').onclick = function () {
-      if (!('speechSynthesis' in window)) { toast('이 브라우저는 음성 듣기를 지원하지 않아요'); return; }
-      var u = new SpeechSynthesisUtterance($('en-text').textContent);
-      u.lang = 'en-US'; u.rate = 0.92;
-      speechSynthesis.cancel(); speechSynthesis.speak(u);
+      if (!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) { toast('이 브라우저는 음성 듣기를 지원하지 않아요'); return; }
+      var ss = window.speechSynthesis;
+      if (!enVoice) pickVoice();
+      var text = $('en-text').textContent.trim();
+      if (!text) return;
+      var u = new SpeechSynthesisUtterance(text);
+      enUtter = u; // keep a reference: iOS drops utterances that get garbage-collected
+      u.lang = (enVoice && enVoice.lang) || 'en-US';
+      if (enVoice) u.voice = enVoice;
+      u.rate = 0.92; u.volume = 1;
+      var started = false;
+      u.onstart = function () { started = true; };
+      u.onerror = function (e) { if (e && (e.error === 'interrupted' || e.error === 'canceled')) return; toast('음성 재생에 실패했어요 (' + ((e && e.error) || '알 수 없음') + ')'); };
+      // iOS: speak() right after cancel() is often swallowed, so only cancel when something is playing
+      if (ss.speaking || ss.pending) { ss.cancel(); return; } // second tap stops playback
+      if (ss.paused) ss.resume();
+      ss.speak(u);
+      setTimeout(function () {
+        if (started || ss.speaking) return;
+        if (ss.paused) { ss.resume(); return; }
+        toast('소리가 안 나면 무음 스위치와 볼륨을 확인해 주세요');
+      }, 1500);
     };
     $('en-copy').onclick = function () {
       var text = $('en-text').textContent;
