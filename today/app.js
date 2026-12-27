@@ -57,7 +57,7 @@
   var GRIP = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 7h16v2H4zM4 11h16v2H4zM4 15h16v2H4z"/></svg>';
 
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = 'v233';
+  var APP_VER = 'v234';
   var store = {
     get: function (k, d) { try { var v = localStorage.getItem('pa:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: function (k, v) { try { localStorage.setItem('pa:' + k, JSON.stringify(v)); } catch (e) { /* 저장 불가 환경 */ } }
@@ -781,7 +781,7 @@
   var isRain = function (c) { return (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95; };
 
   var SEOUL = { mode: 'auto', name: '서울특별시', lat: 37.5665, lon: 126.978, cc: 'KR', country: '대한민국' };
-  try { localStorage.removeItem('pa:lastGeo'); } catch (e) { /* 무시 */ }
+  try { localStorage.removeItem('pa:skyManual'); localStorage.removeItem('pa:lastGeo'); } catch (e) { /* 무시 */ }
   function locate() {
     var loc = settings.location;
     if (loc.mode !== 'auto') return Promise.resolve(loc);
@@ -868,20 +868,6 @@
   }
 
   var wxLoadedAt = 0, radarWait = null, fxWait = null;
-  // 지금 하늘을 직접 고르면(안 옴·비·눈) 3시간 동안 자동 판단보다 우선해요
-  var SKY_HOLD = 3 * 3600e3, skyAuto = [null, 0], skyHint = 1;
-  function skyManual() { var m = store.get('skyManual', null); return m && Date.now() - m.at < SKY_HOLD ? m.v : null; }
-  function paintSky() {
-    var m = skyManual();
-    if (!m) scene.setWeather(skyAuto[0], skyAuto[1]);
-    else if (m === 'none') scene.setWeather(null, 0);
-    else scene.setWeather(m, Math.max(2, skyAuto[0] === m ? skyAuto[1] : skyHint));
-    document.querySelectorAll('#sky-pick button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.sky === (m || 'auto'))); });
-  }
-  function setSky(kind, level) { skyAuto = [kind, kind ? level : 0]; paintSky(); }
-  document.querySelectorAll('#sky-pick button').forEach(function (b) {
-    b.onclick = function () { store.set('skyManual', b.dataset.sky === 'auto' ? null : { v: b.dataset.sky, at: Date.now() }); paintSky(); };
-  });
   // 추울 때(2도 이하) 눈 판단. 눈은 강수량계에 녹아야 잡혀서 0mm로 남고, 레이더·감지기에만 먼저 나타나요.
   // 그래서 흐린 하늘이면 감지기나 레이더 하나만 켜져도 눈으로 봐요. 맑을 땐 서리·레이더 오류라서 무시
   function snowNow(o) {
@@ -912,7 +898,7 @@
       return { code: c.weather_code, mm: mm, snow: c.snowfall || 0, pop: pop, altCode: alt.code, altSnow: alt.snow,
         hit: r && !r.bad ? r.hit : 0, det: k.re > 0, rn15: k.rn15 || 0, rn60: k.rn60 || 0 };
     };
-    skyHint = Math.max(1, precipOf(c.weather_code)[1], precipOf(alt.code)[1]);
+    var skyHint = Math.max(1, precipOf(c.weather_code)[1], precipOf(alt.code)[1]);
     var lvNow = mm >= 2 ? 3 : mm >= 0.5 ? 2 : 1;
     var bad = null;
     var why = function (r, on) {
@@ -932,7 +918,7 @@
         var on = sure || (wet && r != null && !r.ignored && r.hit >= 10) || (r == null && mm >= 0.1 && !!rainCode);
         if (kindNow === 'snow' && c.temperature_2m <= 2) on = snowNow(snowIn(r, {}));
         // 레이더 세기는 넓게 찍혔을 때만 반영 (가장자리 몇 칸이면 그칠 무렵이라 약하게)
-        setSky(on ? kindNow : null, on ? Math.max(lvNow, kindNow === 'snow' ? skyHint : 1, r && r.hit >= 25 ? r.lv : 1) : 0);
+        scene.setWeather(on ? kindNow : null, on ? Math.max(lvNow, kindNow === 'snow' ? skyHint : 1, r && r.hit >= 25 ? r.lv : 1) : 0);
         why(r, on);
       });
     };
@@ -972,7 +958,7 @@
         if (cold && kindNow === 'snow') { on = snowNow(snowIn(rd, k)); detOnly = det && !on; }
         // 세기: 1시간 강수량(또는 15분×4)과 예보 강수량 중 큰 값
         var mmh = Math.max((k.rn60 || 0), (k.rn15 || 0) * 4, mm);
-        setSky(on ? kindNow : null, on ? Math.max(mmh >= 4 ? 3 : mmh >= 1 ? 2 : 1, kindNow === 'snow' ? Math.max(skyHint, rd && rd.hit >= 25 ? rd.lv : 1) : 1) : 0);
+        scene.setWeather(on ? kindNow : null, on ? Math.max(mmh >= 4 ? 3 : mmh >= 1 ? 2 : 1, kindNow === 'snow' ? Math.max(skyHint, rd && rd.hit >= 25 ? rd.lv : 1) : 1) : 0);
         var el = $('wx-why');
         if (el) el.textContent = '실시간 비 판단 · 기상청 ' + (k.name || k.stn) + ' 관측소(' + k.km + 'km) · 강수감지 ' + (k.re == null ? '감지기 없음' : (k.re > 0 ? (detOnly ? '있음(이슬·서리로 보고 무시)' : '있음') : '없음') + (k.reName && k.reName !== k.name ? '(' + k.reName + ' ' + k.reKm + 'km)' : '')) +
           ' · 15분 ' + (k.rn15 == null ? '-' : k.rn15.toFixed(1) + 'mm') + ' · 1시간 ' + (k.rn60 == null ? '-' : k.rn60.toFixed(1) + 'mm') + (near ? ' · 근처 관측소 비(참고만)' : '') +
@@ -980,8 +966,8 @@
       }).catch(function (e) { return byRadar().then(function () { var el = $('wx-why'); if (el) el.textContent += ' · 기상청 서버 연결 실패'; }); });
     };
     // 켤 때 잠깐 쓰는 '지난번 날씨'로는 비·눈을 띄우지 않아요 (몇 시간 전 값일 수 있어서). 새 날씨가 오면 그때 판단
-    if (w.cached) { setSky(null, 0); var we = $('wx-why'); if (we) we.textContent = '실시간 비 판단 · 새 날씨 받는 중(지난번 날씨 표시) → 표시 안 함'; }
-    else if (w.sample || w.lat == null) { setSky(null, 0); why(null, false); }
+    if (w.cached) { scene.setWeather(null, 0); var we = $('wx-why'); if (we) we.textContent = '실시간 비 판단 · 새 날씨 받는 중(지난번 날씨 표시) → 표시 안 함'; }
+    else if (w.sample || w.lat == null) { scene.setWeather(null, 0); why(null, false); }
     else radarWait = srv && inKR ? byKma() : byRadar().then(function () { var el = $('wx-why'); if (el && inKR) el.textContent += ' · 기상청: 알림 서버 주소 없음'; });
     $('wx-icon').textContent = info[1];
     $('wx-temp').textContent = Math.round(c.temperature_2m) + '°';
@@ -3254,7 +3240,7 @@
   // '날씨 · 옷차림' 제목을 길게 누르면 지금 비·눈을 왜 띄웠는지(안 띄웠는지) 보여줘요
   (function () {
     var h = $('wx-h'), t = null;
-    var show = function () { t = null; var w = $('wx-why'); toast((skyManual() ? '직접 고른 하늘로 표시 중 · ' : '') + (w && w.textContent ? w.textContent : '아직 날씨를 불러오는 중이에요'), 9000); };
+    var show = function () { t = null; var w = $('wx-why'); toast(w && w.textContent ? w.textContent : '아직 날씨를 불러오는 중이에요', 9000); };
     h.addEventListener('touchstart', function () { t = setTimeout(show, 650); }, { passive: true });
     ['touchend', 'touchmove', 'touchcancel'].forEach(function (ev) { h.addEventListener(ev, function () { if (t) { clearTimeout(t); t = null; } }, { passive: true }); });
     h.addEventListener('contextmenu', function (e) { e.preventDefault(); show(); });

@@ -48,7 +48,7 @@
     '예시 목록이에요. 제목과 항목을 눌러 고치거나 지우세요.': 'These are sample lists. Tap a title or item to edit or delete it.',
     '+ 항목 추가': '+ Add item', '항목': 'Item', '항목 삭제': 'Delete item', '목록 제목': 'List title', '새 목록': 'New list',
     '예시 목록을 지웠어요': 'Sample lists cleared', '이번 달 꼭 할 일': 'Must-dos this month', '올해 목표': 'Goals this year',
-    '입기': 'Wear', '하늘': 'Sky', '자동': 'Auto', '안 옴': 'Dry', '비': 'Rain', '눈': 'Snow', '지금 하늘 직접 고르기': 'Set the sky now', '챙기기': 'Bring', '옷차림 룰': 'Outfit rules', '시간별 예보': 'Hourly forecast', '일주일 날씨': '7-day forecast',
+    '입기': 'Wear', '챙기기': 'Bring', '옷차림 룰': 'Outfit rules', '시간별 예보': 'Hourly forecast', '일주일 날씨': '7-day forecast',
     '위치 변경': 'Change location', '현재 위치': 'Current location', '현재 위치 (자동)': 'Current location (auto)',
     '도시 검색': 'Search city', '도시 검색 (예: 판교, 부산, 도쿄)': 'Search a city (e.g. Pangyo, Busan, Tokyo)', '도시 검색 (예: 판교, 부산)': 'Search a city (e.g. Pangyo, Busan)',
     '예시 날씨': 'Sample weather', '날씨 서버에 연결하지 못해 예시를 보여줘요': "Couldn't reach the weather server, showing sample data",
