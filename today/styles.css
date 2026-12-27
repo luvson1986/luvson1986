@@ -990,3 +990,8 @@ html.hero-light .status-band { background-image: linear-gradient(180deg, rgba(25
 /* 메인(날씨·시즌)은 제자리에 있고, 아래 내용이 그 위를 덮으며 올라와요 */
 .hero { position: sticky; top: 0; z-index: 0; padding-bottom: 20px; }
 .board-cover { position: relative; z-index: 1; margin-top: -20px; background: var(--bg); border-radius: 22px 22px 0 0; box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.08); }
+
+/* 지금 하늘 직접 고르기 */
+.sky-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.sky-pick button { border: 0; border-radius: 999px; padding: 6px 13px; font: inherit; font-size: 13px; background: var(--surface-2); color: var(--ink-2); cursor: pointer; }
+.sky-pick button[aria-pressed="true"] { background: var(--ink); color: var(--bg); font-weight: 600; }

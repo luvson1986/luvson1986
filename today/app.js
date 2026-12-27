@@ -57,7 +57,7 @@
   var GRIP = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 7h16v2H4zM4 11h16v2H4zM4 15h16v2H4z"/></svg>';
 
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = 'v232';
+  var APP_VER = 'v233';
   var store = {
     get: function (k, d) { try { var v = localStorage.getItem('pa:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: function (k, v) { try { localStorage.setItem('pa:' + k, JSON.stringify(v)); } catch (e) { /* 저장 불가 환경 */ } }
@@ -840,13 +840,15 @@
         // 오늘 0~23시 기온 (출퇴근 시간 옷차림용)
         var day = d.current.time.slice(0, 10), today = [];
         d.hourly.time.forEach(function (t, i) { if (t.slice(0, 10) === day) today[+t.slice(11, 13)] = d.hourly.temperature_2m[i]; });
-        var out = { elev: d.elevation, source: d.source || 'open-meteo', lat: loc.lat, lon: loc.lon, place: loc.name, cc: loc.cc || '', country: loc.country || '', current: d.current, daily: d.daily, hours: hours, today: today, air: res[1], sample: false };
+        var out = { elev: d.elevation, source: d.source || 'open-meteo', lat: loc.lat, lon: loc.lon, place: loc.name, cc: loc.cc || '', country: loc.country || '', current: d.current, alt: d.alt || null, daily: d.daily, hours: hours, today: today, air: res[1], sample: false };
         store.set('wxLast', { at: Date.now(), w: out }); // 다음에 켤 때 바로 그리려고
         return out;
       }).catch(function () { return sampleWeather(loc); });
     }).catch(function () { return sampleWeather(null); });
   }
   function mergeModel(base, kma) {
+    var bc = base.current || {};
+    base.alt = { code: bc.weather_code || 0, mm: bc.precipitation || 0, snow: bc.snowfall || 0 }; // 덮어쓰기 전 세계 모델 값 (눈 판단 때 같이 봐요)
     ['current', 'hourly', 'daily'].forEach(function (part) {
       var a = base[part], b = kma[part];
       if (!a || !b) return;
@@ -866,6 +868,28 @@
   }
 
   var wxLoadedAt = 0, radarWait = null, fxWait = null;
+  // 지금 하늘을 직접 고르면(안 옴·비·눈) 3시간 동안 자동 판단보다 우선해요
+  var SKY_HOLD = 3 * 3600e3, skyAuto = [null, 0], skyHint = 1;
+  function skyManual() { var m = store.get('skyManual', null); return m && Date.now() - m.at < SKY_HOLD ? m.v : null; }
+  function paintSky() {
+    var m = skyManual();
+    if (!m) scene.setWeather(skyAuto[0], skyAuto[1]);
+    else if (m === 'none') scene.setWeather(null, 0);
+    else scene.setWeather(m, Math.max(2, skyAuto[0] === m ? skyAuto[1] : skyHint));
+    document.querySelectorAll('#sky-pick button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.sky === (m || 'auto'))); });
+  }
+  function setSky(kind, level) { skyAuto = [kind, kind ? level : 0]; paintSky(); }
+  document.querySelectorAll('#sky-pick button').forEach(function (b) {
+    b.onclick = function () { store.set('skyManual', b.dataset.sky === 'auto' ? null : { v: b.dataset.sky, at: Date.now() }); paintSky(); };
+  });
+  // 추울 때(2도 이하) 눈 판단. 눈은 강수량계에 녹아야 잡혀서 0mm로 남고, 레이더·감지기에만 먼저 나타나요.
+  // 그래서 흐린 하늘이면 감지기나 레이더 하나만 켜져도 눈으로 봐요. 맑을 땐 서리·레이더 오류라서 무시
+  function snowNow(o) {
+    if (o.code >= 51 && o.mm >= 0.1 || o.snow > 0 || o.rn15 > 0) return true;
+    var cloudy = o.code >= 2 || o.altCode >= 2 || o.pop >= 20;
+    var fc = isSnow(o.code) || isSnow(o.altCode) || o.altSnow > 0;
+    return cloudy && (o.det || o.rn60 > 0 || o.hit >= 10 || (fc && o.hit > 0));
+  }
   function renderWeather(w) {
     var c = w.current, d = w.daily, info = wmo(c.weather_code);
     wxLoadedAt = Date.now();
@@ -881,7 +905,14 @@
     var mm = c.precipitation || 0, pop = (w.hours && w.hours[0] && w.hours[0].pop) || 0, rainCode = precipOf(c.weather_code)[0];
     var sure = mm >= 0.5 || (c.snowfall || 0) >= 0.2;
     var hint = sure || mm >= 0.1 || c.weather_code >= 51 || pop >= 40;
-    var kindNow = (c.snowfall || 0) > 0 || c.temperature_2m <= 1 || rainCode === 'snow' ? 'snow' : 'rain';
+    var alt = w.alt || { code: 0, mm: 0, snow: 0 };
+    var kindAt = function (t) { return t <= 1.5 || (t <= 4 && ((c.snowfall || 0) > 0 || alt.snow > 0 || isSnow(c.weather_code) || isSnow(alt.code))) ? 'snow' : 'rain'; };
+    var kindNow = kindAt(c.temperature_2m);
+    var snowIn = function (r, k) {
+      return { code: c.weather_code, mm: mm, snow: c.snowfall || 0, pop: pop, altCode: alt.code, altSnow: alt.snow,
+        hit: r && !r.bad ? r.hit : 0, det: k.re > 0, rn15: k.rn15 || 0, rn60: k.rn60 || 0 };
+    };
+    skyHint = Math.max(1, precipOf(c.weather_code)[1], precipOf(alt.code)[1]);
     var lvNow = mm >= 2 ? 3 : mm >= 0.5 ? 2 : 1;
     var bad = null;
     var why = function (r, on) {
@@ -899,8 +930,9 @@
         // 레이더만으로는 띄우지 않아요: 예보에도 실제 비 낌새(강수량·비 날씨 코드)가 있어야 해요 (맑은 날 오표시가 잦아서)
         var wet = mm >= 0.1 || !!rainCode;
         var on = sure || (wet && r != null && !r.ignored && r.hit >= 10) || (r == null && mm >= 0.1 && !!rainCode);
+        if (kindNow === 'snow' && c.temperature_2m <= 2) on = snowNow(snowIn(r, {}));
         // 레이더 세기는 넓게 찍혔을 때만 반영 (가장자리 몇 칸이면 그칠 무렵이라 약하게)
-        scene.setWeather(on ? kindNow : null, on ? Math.max(lvNow, r && r.hit >= 25 ? r.lv : 1) : 0);
+        setSky(on ? kindNow : null, on ? Math.max(lvNow, kindNow === 'snow' ? skyHint : 1, r && r.hit >= 25 ? r.lv : 1) : 0);
         why(r, on);
       });
     };
@@ -909,6 +941,12 @@
     var inKR = w.lat > 32.5 && w.lat < 39 && w.lon > 124 && w.lon < 132;
     var byKma = function () {
       return fetchWithTimeout(srv + '/kma?lat=' + w.lat + '&lon=' + w.lon, 6000).then(function (r) { return r.json(); }).then(function (k) {
+        // 추우면 레이더도 같이 받아요 (강수량계는 눈을 거의 못 잡아서)
+        var t = k && k.ta != null ? k.ta : c.temperature_2m;
+        return t <= 2 ? radarPrecip(w.lat, w.lon).then(function (r) { return [k, r, t]; }) : [k, null, t];
+      }).then(function (kr) {
+        var k = kr[0], rd = kr[1], cold = kr[2] <= 2;
+        if (k && k.ok) kindNow = kindAt(kr[2]);
         if (!k || !k.ok || k.rain == null) {
           return byRadar().then(function () { var el = $('wx-why'); if (el) el.textContent += ' · 기상청: ' + ((k && k.error) || '값 없음'); });
         }
@@ -931,18 +969,19 @@
         var detOnly = det && !gauge;
         var model = mm >= 0.1 && !!rainCode;
         var on = gauge || model;
+        if (cold && kindNow === 'snow') { on = snowNow(snowIn(rd, k)); detOnly = det && !on; }
         // 세기: 1시간 강수량(또는 15분×4)과 예보 강수량 중 큰 값
         var mmh = Math.max((k.rn60 || 0), (k.rn15 || 0) * 4, mm);
-        scene.setWeather(on ? kindNow : null, on ? (mmh >= 4 ? 3 : mmh >= 1 ? 2 : 1) : 0);
+        setSky(on ? kindNow : null, on ? Math.max(mmh >= 4 ? 3 : mmh >= 1 ? 2 : 1, kindNow === 'snow' ? Math.max(skyHint, rd && rd.hit >= 25 ? rd.lv : 1) : 1) : 0);
         var el = $('wx-why');
         if (el) el.textContent = '실시간 비 판단 · 기상청 ' + (k.name || k.stn) + ' 관측소(' + k.km + 'km) · 강수감지 ' + (k.re == null ? '감지기 없음' : (k.re > 0 ? (detOnly ? '있음(이슬·서리로 보고 무시)' : '있음') : '없음') + (k.reName && k.reName !== k.name ? '(' + k.reName + ' ' + k.reKm + 'km)' : '')) +
           ' · 15분 ' + (k.rn15 == null ? '-' : k.rn15.toFixed(1) + 'mm') + ' · 1시간 ' + (k.rn60 == null ? '-' : k.rn60.toFixed(1) + 'mm') + (near ? ' · 근처 관측소 비(참고만)' : '') +
-          ' · 예보 ' + mm.toFixed(1) + 'mm ' + wmo(c.weather_code)[0] + ' · ' + String(k.time || '').slice(-4).replace(/(\d\d)(\d\d)/, '$1:$2') + ' 관측 → ' + (on ? (kindNow === 'snow' ? '눈 표시' : '비 표시') : '표시 안 함');
+          (cold ? ' · 레이더 ' + (rd && !rd.bad ? rd.hit + '/49칸' : '못 읽음') : '') + ' · 예보 ' + mm.toFixed(1) + 'mm ' + wmo(c.weather_code)[0] + ' · ' + String(k.time || '').slice(-4).replace(/(\d\d)(\d\d)/, '$1:$2') + ' 관측 → ' + (on ? (kindNow === 'snow' ? '눈 표시' : '비 표시') : '표시 안 함');
       }).catch(function (e) { return byRadar().then(function () { var el = $('wx-why'); if (el) el.textContent += ' · 기상청 서버 연결 실패'; }); });
     };
     // 켤 때 잠깐 쓰는 '지난번 날씨'로는 비·눈을 띄우지 않아요 (몇 시간 전 값일 수 있어서). 새 날씨가 오면 그때 판단
-    if (w.cached) { scene.setWeather(null, 0); var we = $('wx-why'); if (we) we.textContent = '실시간 비 판단 · 새 날씨 받는 중(지난번 날씨 표시) → 표시 안 함'; }
-    else if (w.sample || w.lat == null) { scene.setWeather(null, 0); why(null, false); }
+    if (w.cached) { setSky(null, 0); var we = $('wx-why'); if (we) we.textContent = '실시간 비 판단 · 새 날씨 받는 중(지난번 날씨 표시) → 표시 안 함'; }
+    else if (w.sample || w.lat == null) { setSky(null, 0); why(null, false); }
     else radarWait = srv && inKR ? byKma() : byRadar().then(function () { var el = $('wx-why'); if (el && inKR) el.textContent += ' · 기상청: 알림 서버 주소 없음'; });
     $('wx-icon').textContent = info[1];
     $('wx-temp').textContent = Math.round(c.temperature_2m) + '°';
@@ -3215,7 +3254,7 @@
   // '날씨 · 옷차림' 제목을 길게 누르면 지금 비·눈을 왜 띄웠는지(안 띄웠는지) 보여줘요
   (function () {
     var h = $('wx-h'), t = null;
-    var show = function () { t = null; var w = $('wx-why'); toast(w && w.textContent ? w.textContent : '아직 날씨를 불러오는 중이에요', 9000); };
+    var show = function () { t = null; var w = $('wx-why'); toast((skyManual() ? '직접 고른 하늘로 표시 중 · ' : '') + (w && w.textContent ? w.textContent : '아직 날씨를 불러오는 중이에요'), 9000); };
     h.addEventListener('touchstart', function () { t = setTimeout(show, 650); }, { passive: true });
     ['touchend', 'touchmove', 'touchcancel'].forEach(function (ev) { h.addEventListener(ev, function () { if (t) { clearTimeout(t); t = null; } }, { passive: true }); });
     h.addEventListener('contextmenu', function (e) { e.preventDefault(); show(); });
